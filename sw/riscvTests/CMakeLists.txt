@@ -207,3 +207,6 @@ add_snitch_test(vill isa/rv64uv/vill.c)
 set_property(TEST ${SNITCH_TEST_PREFIX}rtl-vill PROPERTY WILL_FAIL TRUE)
 
 add_snitch_test(scalar isa/rv64uv/scalar.c)
+
+
+add_snitch_test(mytest isa/rv64uv/my_first.c)

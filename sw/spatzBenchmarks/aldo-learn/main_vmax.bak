@@ -1,0 +1,61 @@
+
+
+#include <benchmark.h>
+#include <debug.h>
+#include <snrt.h>
+#include <stdio.h>
+#include <string.h>
+
+int main() {
+
+    const unsigned int cid = snrt_cluster_core_idx();
+
+
+
+    if(cid==0){
+        printf("Aldo is learning vectors...\n");
+        
+        
+        unsigned int vlenb;
+        asm volatile("csrr %0, vlenb" : "=r"(vlenb));
+        printf("VLEN = %u bits (vlenb = %u bytes)\n", vlenb * 8, vlenb);
+        unsigned int vlmax;
+        asm volatile("vsetvli %0, x0, e32, m1, ta, ma" : "=r"(vlmax));
+        printf("VLMAX(e32,m1) = %u\n", vlmax);   // 512/32*1 = 16
+        
+        
+        asm volatile("vsetvli %0, x0, e8, m1, ta, ma" : "=r"(vlmax));
+        
+        printf("VLMAX (e8,m1) = %u\n", vlmax);
+        
+        // lets study vlmax right
+        
+        char *element_sizes[] = {"e8","e16","e32","e64"};
+        char *lmul_sizes[] = {"m1","m2","m4","m8"};
+        size_t current_vlmax;
+        for (size_t i = 0; i < 4; i++)
+        {
+            for (size_t j = 0; j < 4; j++)
+            {
+                char *current_element_size = element_sizes[i];
+                char *current_lmul_size = lmul_sizes[j];
+
+                printf("Current Element Size: %s\nCurrent LMUL Size: %s\n",
+                    current_element_size,current_lmul_size);
+
+                // the array index is the encoding: vsew 0=e8 1=e16 2=e32 3=e64, vlmul 0=m1 1=m2 2=m4 3=m8
+                unsigned vsew = i;
+                unsigned vlmul = j;
+                unsigned vtype = (vlmul << 0) | (vsew << 3) | (1 << 6) | (1 << 7);  // bits 6 and 7 = ta, ma
+                asm volatile("vsetvl %0, x0, %1" : "=r"(current_vlmax) : "r"(vtype));
+
+
+                printf("VLMAX is %u\n\n",current_vlmax);
+            }
+                
+        }
+            
+    }
+    snrt_cluster_hw_barrier();
+
+}

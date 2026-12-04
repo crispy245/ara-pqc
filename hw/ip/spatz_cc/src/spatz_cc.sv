@@ -480,6 +480,7 @@ module spatz_cc
   string        fn;
   logic  [63:0] cycle;
 
+  `ifndef SPATZ_NO_TRACE
   initial begin
     // We need to schedule the assignment into a safe region, otherwise
     // `hart_id_i` won't have a value assigned at the beginning of the first
@@ -492,6 +493,7 @@ module spatz_cc
     f = $fopen(fn, "w");
     $display("[Tracer] Logging Hart %d to %s", hart_id_i, fn);
   end
+  `endif
 
   // verilog_lint: waive-start always-ff-non-blocking
   always_ff @(posedge clk_i) begin

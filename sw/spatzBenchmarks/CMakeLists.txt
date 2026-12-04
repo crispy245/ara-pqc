@@ -132,6 +132,24 @@ add_library(sdotp-bp-fmatmul sdotp-bp-fmatmul/kernel/sdotp-fmatmul.c)
 
 add_library(sp-fft sp-fft/kernel/fft.c)
 
+add_library(hp-mlkem-ntt hp-mlkem-ntt/kernel/ntt.c)
+
+add_library(aldo-learn aldo-learn/kernel/libr.c)
+
+
+# next to the other add_library lines
+set(MLKEM_REF ${CMAKE_CURRENT_SOURCE_DIR}/hp-mlkem-full/kernel/ref)
+
+add_library(hp-mlkem-full
+  ${MLKEM_REF}/kem.c     ${MLKEM_REF}/indcpa.c ${MLKEM_REF}/polyvec.c
+  ${MLKEM_REF}/poly.c    ${MLKEM_REF}/ntt.c    ${MLKEM_REF}/cbd.c
+  ${MLKEM_REF}/reduce.c  ${MLKEM_REF}/verify.c
+  ${MLKEM_REF}/fips202.c ${MLKEM_REF}/symmetric-shake.c)
+  
+target_include_directories(hp-mlkem-full PUBLIC ${MLKEM_REF})
+target_compile_definitions(hp-mlkem-full PUBLIC KYBER_K=3)
+
+
 # Tests
 enable_testing()
 set(SNITCH_TEST_PREFIX spatzBenchmarks-)
@@ -187,6 +205,13 @@ add_spatz_test_threeParam_type(hp-sa-gemv sa-gemv/main.c 128 4096 512 16)
 add_spatz_test_twoParam(sp-fft sp-fft/main.c 256 2)
 add_spatz_test_twoParam(sp-fft sp-fft/main.c 512 2)
 
+
+add_spatz_test_oneParam(hp-mlkem-ntt hp-mlkem-ntt/main.c 0)
+
+add_spatz_test_oneParam(hp-mlkem-full hp-mlkem-full/main.c 0)
+target_link_libraries(test-${SNITCH_TEST_PREFIX}hp-mlkem-full_M0 hp-mlkem-full)
+
+add_spatz_test_oneParam(aldo-learn aldo-learn/main.c 0)
 # Ventaglio sparse benchmarks. The kernels carry BOTH a Ventaglio (vfx)
 # implementation and a baseline RVV reference compiled in via the
 # USE_BASELINE macro; only the vfx variants are registered as tests here.
