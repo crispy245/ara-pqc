@@ -5,6 +5,11 @@
 #define KYBER_K 3	/* Change this for different security strengths */
 #endif
 
+/* 1: RVV backends, 0: scalar reference (override with -DUSE_RVV=0) */
+#ifndef USE_RVV
+#define USE_RVV 1
+#endif
+
 
 /* Don't change parameters below this line */
 #if   (KYBER_K == 2)

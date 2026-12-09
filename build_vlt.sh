@@ -1,6 +1,6 @@
 #!/bin/bash
 
-#PLEASE PUT THEM ON hw/system/spatz_cluster
+#PLEASE PUT THEM ON hw/system/spatz_cluster/bin
 
 # Build the Verilator model for one VLEN and keep it as bin/spatz_cluster.<tag>.vlt
 #

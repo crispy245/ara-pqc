@@ -343,6 +343,16 @@ static void KeccakF1600_StatePermute(uint64_t state[25])
         state[24] = Asu;
 }
 
+// 1: RVV permutation (keccak_rvv.c), 0: the scalar one above
+#ifndef USE_RVV_KECCAK
+#define USE_RVV_KECCAK 0
+#endif
+
+#if USE_RVV_KECCAK
+void KeccakF1600_StatePermute_rvv(uint64_t state[25]);
+#define KeccakF1600_StatePermute KeccakF1600_StatePermute_rvv
+#endif
+
 /*************************************************
 * Name:        keccak_init
 *

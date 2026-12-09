@@ -9,7 +9,7 @@
  * coeffs[0] + X*coeffs[1] + X^2*coeffs[2] + ... + X^{n-1}*coeffs[n-1]
  */
 typedef struct{
-  int16_t coeffs[KYBER_N];
+  int16_t coeffs[KYBER_N] __attribute__((aligned(4))); // the RVV NTT loads pairs as 32 bits
 } poly;
 
 #define poly_compress KYBER_NAMESPACE(poly_compress)
@@ -49,5 +49,17 @@ void poly_reduce(poly *r);
 void poly_add(poly *r, const poly *a, const poly *b);
 #define poly_sub KYBER_NAMESPACE(poly_sub)
 void poly_sub(poly *r, const poly *a, const poly *b);
+
+void poly_reduce_scalar(poly *r);
+void poly_reduce_rvv(poly *r);
+void poly_tomont_scalar(poly *r);
+void poly_tomont_rvv(poly *r);
+void poly_add_scalar(poly *r, const poly *a, const poly *b);
+void poly_add_rvv(poly *r, const poly *a, const poly *b);
+void poly_sub_scalar(poly *r, const poly *a, const poly *b);
+void poly_sub_rvv(poly *r, const poly *a, const poly *b);
+void poly_basemul_montgomery_scalar(poly *r, const poly *a, const poly *b);
+void poly_basemul_montgomery_rvv(poly *r, const poly *a, const poly *b);
+void poly_rvv_init(void); /* called by ntt_rvv_init() */
 
 #endif

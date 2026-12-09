@@ -144,7 +144,8 @@ add_library(hp-mlkem-full
   ${MLKEM_REF}/kem.c     ${MLKEM_REF}/indcpa.c ${MLKEM_REF}/polyvec.c
   ${MLKEM_REF}/poly.c    ${MLKEM_REF}/ntt.c    ${MLKEM_REF}/cbd.c
   ${MLKEM_REF}/reduce.c  ${MLKEM_REF}/verify.c
-  ${MLKEM_REF}/fips202.c ${MLKEM_REF}/symmetric-shake.c)
+  ${MLKEM_REF}/fips202.c ${MLKEM_REF}/symmetric-shake.c
+  ${MLKEM_REF}/ntt_rvv.c ${MLKEM_REF}/keccak_rvv.c ${MLKEM_REF}/poly_rvv.c)
   
 target_include_directories(hp-mlkem-full PUBLIC ${MLKEM_REF})
 target_compile_definitions(hp-mlkem-full PUBLIC KYBER_K=3)

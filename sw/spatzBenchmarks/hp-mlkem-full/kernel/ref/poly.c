@@ -287,13 +287,22 @@ void poly_invntt_tomont(poly *r)
 *              - const poly *a: pointer to first input polynomial
 *              - const poly *b: pointer to second input polynomial
 **************************************************/
-void poly_basemul_montgomery(poly *r, const poly *a, const poly *b)
+void poly_basemul_montgomery_scalar(poly *r, const poly *a, const poly *b)
 {
   unsigned int i;
   for(i=0;i<KYBER_N/4;i++) {
     basemul(&r->coeffs[4*i], &a->coeffs[4*i], &b->coeffs[4*i], zetas[64+i]);
     basemul(&r->coeffs[4*i+2], &a->coeffs[4*i+2], &b->coeffs[4*i+2], -zetas[64+i]);
   }
+}
+
+void poly_basemul_montgomery(poly *r, const poly *a, const poly *b)
+{
+#if USE_RVV
+  poly_basemul_montgomery_rvv(r, a, b);
+#else
+  poly_basemul_montgomery_scalar(r, a, b);
+#endif
 }
 
 /*************************************************
@@ -304,12 +313,21 @@ void poly_basemul_montgomery(poly *r, const poly *a, const poly *b)
 *
 * Arguments:   - poly *r: pointer to input/output polynomial
 **************************************************/
-void poly_tomont(poly *r)
+void poly_tomont_scalar(poly *r)
 {
   unsigned int i;
   const int16_t f = (1ULL << 32) % KYBER_Q;
   for(i=0;i<KYBER_N;i++)
     r->coeffs[i] = montgomery_reduce((int32_t)r->coeffs[i]*f);
+}
+
+void poly_tomont(poly *r)
+{
+#if USE_RVV
+  poly_tomont_rvv(r);
+#else
+  poly_tomont_scalar(r);
+#endif
 }
 
 /*************************************************
@@ -320,11 +338,20 @@ void poly_tomont(poly *r)
 *
 * Arguments:   - poly *r: pointer to input/output polynomial
 **************************************************/
-void poly_reduce(poly *r)
+void poly_reduce_scalar(poly *r)
 {
   unsigned int i;
   for(i=0;i<KYBER_N;i++)
     r->coeffs[i] = barrett_reduce(r->coeffs[i]);
+}
+
+void poly_reduce(poly *r)
+{
+#if USE_RVV
+  poly_reduce_rvv(r);
+#else
+  poly_reduce_scalar(r);
+#endif
 }
 
 /*************************************************
@@ -336,11 +363,20 @@ void poly_reduce(poly *r)
 *            - const poly *a: pointer to first input polynomial
 *            - const poly *b: pointer to second input polynomial
 **************************************************/
-void poly_add(poly *r, const poly *a, const poly *b)
+void poly_add_scalar(poly *r, const poly *a, const poly *b)
 {
   unsigned int i;
   for(i=0;i<KYBER_N;i++)
     r->coeffs[i] = a->coeffs[i] + b->coeffs[i];
+}
+
+void poly_add(poly *r, const poly *a, const poly *b)
+{
+#if USE_RVV
+  poly_add_rvv(r, a, b);
+#else
+  poly_add_scalar(r, a, b);
+#endif
 }
 
 /*************************************************
@@ -352,9 +388,21 @@ void poly_add(poly *r, const poly *a, const poly *b)
 *            - const poly *a: pointer to first input polynomial
 *            - const poly *b: pointer to second input polynomial
 **************************************************/
-void poly_sub(poly *r, const poly *a, const poly *b)
+void poly_sub_scalar(poly *r, const poly *a, const poly *b)
 {
   unsigned int i;
   for(i=0;i<KYBER_N;i++)
     r->coeffs[i] = a->coeffs[i] - b->coeffs[i];
 }
+
+void poly_sub(poly *r, const poly *a, const poly *b)
+{
+#if USE_RVV
+  poly_sub_rvv(r, a, b);
+#else
+  poly_sub_scalar(r, a, b);
+#endif
+}
+
+
+

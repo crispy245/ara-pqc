@@ -4,7 +4,8 @@
 // (it uses fqmul, barrett_reduce, fqmul_vv, fqmul_vx and fq_barrett).
 //
 //   test_helpers();                                   // lane-wise RVV helpers
-//   test_kernel("intt_rvv", invntt, intt_rvv, zt, 1, 1);  // whole kernel
+//   test_ref("ntt", ntt, 1);                          // scalar, once
+//   test_kernel("ntt_rvv", ntt_rvv, zt);              // vector kernel
 //   print_poly("my poly", p);                         // dump 256 coeffs
 
 #pragma once
@@ -82,102 +83,83 @@ static void fill_poly(int16_t *p, uint32_t seed) {
 }
 
 // ---------------------------------------------------------------------------
-// Comparison
+// Kernel tests: one table row per kernel
+//
+//   test_ref("ntt", ntt, 1);                 // scalar, runs once (seed 1)
+//   test_kernel("ntt_rvv", ntt_rvv, zt);     // compared with the last test_ref
+//   test_kernel("ntt_rvv_regs", ntt_rvv_regs, zt);
+//
+// Without test_ref, test_kernel only prints cycles (no speedup, no check).
+//   wrong : coefficients that are wrong mod q (must be 0)
+//   repr  : correct mod q, but not the same number as the reference (fine)
+// To see where a kernel fails: print_diff(test_ref_out, test_out).
 // ---------------------------------------------------------------------------
+
+static int16_t *test_in, *test_ref_out, *test_out; // in L1
+static unsigned int test_ref_cycles;               // 0 = no reference yet
+
+static void test_init(uint32_t seed) {
+  if (!test_in) {
+    test_in = (int16_t *)TEST_ALLOC(TEST_N * sizeof(int16_t));
+    test_ref_out = (int16_t *)TEST_ALLOC(TEST_N * sizeof(int16_t));
+    test_out = (int16_t *)TEST_ALLOC(TEST_N * sizeof(int16_t));
+    printf("%-36s %8s %8s %6s %6s\n", "kernel", "cycles", "speedup", "wrong", "repr");
+  }
+  fill_poly(test_in, seed);
+}
+
+static void copy_poly(int16_t *dst, const int16_t *src) {
+  for (int i = 0; i < TEST_N; i++)
+    dst[i] = src[i];
+}
 
 static inline int mod_q(int x) {
   x %= KYBER_Q;
   return x < 0 ? x + KYBER_Q : x;
 }
 
-// Returns the number of coefficients that are wrong mod q.
-// Coefficients that differ bit-wise but are congruent mod q (a different
-// representative, e.g. 5 vs 5-3329) are reported separately as warnings:
-// they are mathematically fine but not bit-identical to the reference.
-static int compare_poly(const char *name, const int16_t *ref,
-                        const int16_t *out, int verbose) {
-  int wrong = 0, repr = 0;
-  for (int i = 0; i < TEST_N; i++) {
-    if (ref[i] == out[i])
-      continue;
-    if (mod_q(ref[i]) != mod_q(out[i])) {
-      if (wrong < 10)
-        printf("  %s: [%3d] ref %5d, got %5d (wrong mod q)\n", name, i, ref[i],
-               out[i]);
-      wrong++;
-    } else {
-      repr++;
-    }
-  }
+static void test_ref(const char *name, ref_kernel_fn fn, uint32_t seed) {
+  test_init(seed);
+  copy_poly(test_ref_out, test_in);
 
-  if (wrong)
-    printf("%s FAIL: %d wrong mod q, %d only a different representative\n",
-           name, wrong, repr);
-  else if (repr)
-    printf("%s PASS mod q (%d coeffs are a different representative)\n", name,
-           repr);
-  else
-    printf("%s PASS: bit-identical to the reference\n", name);
+  unsigned int t = benchmark_get_cycle();
+  fn(test_ref_out);
+  test_ref_cycles = benchmark_get_cycle() - t;
 
-  if (verbose && (wrong || repr)) {
-    printf("%s differing rows:\n", name);
-    print_diff(ref, out);
-  }
-  return wrong;
+  printf("%-36s %8u    1.00x\n", name, test_ref_cycles);
 }
 
-// ---------------------------------------------------------------------------
-// Whole-kernel test: run the scalar reference and the vector kernel on the
-// same input, print the cycle count of both, and compare the results.
-// Needs benchmark_get_cycle(). Keep printf out of the kernels: it would be
-// counted too.
-//   seed    : 0 = ramp input, anything else = random input (see fill_poly)
-//   verbose : 1 = also print the input and the differing rows
-// The buffers live in L1 because the vector unit can only reach L1.
-// ---------------------------------------------------------------------------
+// Returns the number of wrong coefficients.
+static int test_kernel(const char *name, vec_kernel_fn fn,
+                       const int16_t *zeta_tab) {
+  if (!test_in)
+    test_init(1);
 
-static int16_t *test_buf_in, *test_buf_ref, *test_buf_out;
-
-static int test_kernel(const char *name, ref_kernel_fn ref_fn,
-                       vec_kernel_fn vec_fn, const int16_t *zeta_tab,
-                       uint32_t seed, int verbose) {
-  if (!test_buf_in) {
-    test_buf_in = (int16_t *)TEST_ALLOC(TEST_N * sizeof(int16_t));
-    test_buf_ref = (int16_t *)TEST_ALLOC(TEST_N * sizeof(int16_t));
-    test_buf_out = (int16_t *)TEST_ALLOC(TEST_N * sizeof(int16_t));
+  unsigned int t = 0;
+  for (int run = 0; run < 2; run++) { // run 0 only warms up the icache
+    copy_poly(test_out, test_in);
+    t = benchmark_get_cycle();
+    fn(test_out, zeta_tab);
+    (void)*(volatile int16_t *)test_out; // wait for the last vector stores
+    t = benchmark_get_cycle() - t;
   }
 
-  fill_poly(test_buf_in, seed);
-  for (int i = 0; i < TEST_N; i++)
-    test_buf_ref[i] = test_buf_out[i] = test_buf_in[i];
+  if (!test_ref_cycles) {
+    printf("%-36s %8u\n", name, t);
+    return 0;
+  }
 
-  if (verbose)
-    print_poly("input", test_buf_in);
+  int wrong = 0, repr = 0;
+  for (int i = 0; i < TEST_N; i++) {
+    if (mod_q(test_out[i]) != mod_q(test_ref_out[i]))
+      wrong++;
+    else if (test_out[i] != test_ref_out[i])
+      repr++;
+  }
 
-  // First run is untimed: it only warms up the instruction cache.
-  ref_fn(test_buf_ref);
-  vec_fn(test_buf_out, zeta_tab);
-
-  // Restore the input (the kernels work in place), then time the second run.
-  for (int i = 0; i < TEST_N; i++)
-    test_buf_ref[i] = test_buf_out[i] = test_buf_in[i];
-
-  unsigned int t_ref = benchmark_get_cycle();
-  ref_fn(test_buf_ref);
-  t_ref = benchmark_get_cycle() - t_ref;
-
-  unsigned int t_vec = benchmark_get_cycle();
-  vec_fn(test_buf_out, zeta_tab);
-  // The last vector stores may still be running when the kernel returns. A
-  // scalar load waits for them, so they are included in the count.
-  (void)*(volatile int16_t *)test_buf_out;
-  t_vec = benchmark_get_cycle() - t_vec;
-
-  unsigned int speedup = t_vec ? t_ref * 100 / t_vec : 0; // x100, no floats
-  printf("%s: scalar %u cycles, vector %u cycles, speedup %u.%02ux\n", name,
-         t_ref, t_vec, speedup / 100, speedup % 100);
-
-  return compare_poly(name, test_buf_ref, test_buf_out, verbose);
+  unsigned int x100 = t ? test_ref_cycles * 100 / t : 0; // no floats
+  printf("%-36s %8u %4u.%02ux %6d %6d\n", name, t, x100 / 100, x100 % 100, wrong, repr);
+  return wrong;
 }
 
 // ---------------------------------------------------------------------------
@@ -194,7 +176,6 @@ static int test_helpers(void) {
   int err_vv = 0, err_vx = 0, err_bar = 0;
 
   // a covers the full int16 range (barrett must handle it), b is a zeta-sized
-  // value like the kernels use.
   uint32_t s = 12345;
   for (size_t i = 0; i < n; i++) {
     s = s * 1664525u + 1013904223u;

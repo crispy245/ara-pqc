@@ -1,6 +1,6 @@
 #!/bin/bash
 
-#PLEASE PUT THEM ON hw/system/spatz_cluster
+#PLEASE PUT THEM ON hw/system/spatz_cluster/bin
 
 # Build and run one benchmark on the Verilator model.
 # Usage: ./comp_and_run.sh <benchmark> [vlen]

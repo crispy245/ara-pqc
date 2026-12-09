@@ -77,7 +77,7 @@ static int16_t fqmul(int16_t a, int16_t b) {
 *
 * Arguments:   - int16_t r[256]: pointer to input/output vector of elements of Zq
 **************************************************/
-void ntt(int16_t r[256]) {
+static void ntt_scalar(int16_t r[256]) {
   unsigned int len, start, j, k;
   int16_t t, zeta;
 
@@ -103,7 +103,7 @@ void ntt(int16_t r[256]) {
 *
 * Arguments:   - int16_t r[256]: pointer to input/output vector of elements of Zq
 **************************************************/
-void invntt(int16_t r[256]) {
+static void invntt_scalar(int16_t r[256]) {
   unsigned int start, len, j, k;
   int16_t t, zeta;
   const int16_t f = 1441; // mont^2/128
@@ -123,6 +123,23 @@ void invntt(int16_t r[256]) {
 
   for(j = 0; j < 256; j++)
     r[j] = fqmul(r[j], f);
+}
+
+// Public entry points: scalar or RVV, chosen by USE_RVV (ntt.h)
+void ntt(int16_t r[256]) {
+#if USE_RVV
+  ntt_rvv_regs_narrow_too_precomp_zq(r, zeta_tab);
+#else
+  ntt_scalar(r);
+#endif
+}
+
+void invntt(int16_t r[256]) {
+#if USE_RVV
+  intt_rvv_regs_narrow_too_precomp_zq(r, zeta_tab);
+#else
+  invntt_scalar(r);
+#endif
 }
 
 /*************************************************
